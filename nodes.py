@@ -7,6 +7,7 @@ import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
+import os
 
 from comfy_api.latest import ComfyExtension, io
 
@@ -32,6 +33,7 @@ try:
         DEFAULT_VRAM_MODE,
         DEVICE_MAP_OPTIONS,
         DTYPE_OPTIONS,
+        MODEL_PATH_OPTIONS,
         INTERLEAVE_RESOLUTION_OPTIONS,
         INTERLEAVE_RESULT_TYPE,
         LOCAL_MODEL_TYPE,
@@ -68,6 +70,7 @@ except ImportError:  # pragma: no cover - supports direct imports during tests
         DEFAULT_VRAM_MODE,
         DEVICE_MAP_OPTIONS,
         DTYPE_OPTIONS,
+        MODEL_PATH_OPTIONS,
         INTERLEAVE_RESOLUTION_OPTIONS,
         INTERLEAVE_RESULT_TYPE,
         LOCAL_MODEL_TYPE,
@@ -94,7 +97,7 @@ InterleaveResultIO = io.Custom(INTERLEAVE_RESULT_TYPE)
 
 
 _GGUF_FOLDER_CANDIDATES: tuple[str, ...] = ("gguf", "diffusion_models")
-
+_MODEL_FOLDER_NAME = "SenseNova"
 
 def _list_gguf_options() -> list[str]:
     """Combo options for SenseNovaU1LocalLoader.gguf_checkpoint.
@@ -456,15 +459,11 @@ class SenseNovaU1LocalLoader(io.ComfyNode):
             display_name="SenseNova U1 Local Loader",
             category=LOCAL_CATEGORY,
             inputs=[
-                io.String.Input(
+                io.Combo.Input(
                     "model_path",
-                    default="sensenova/SenseNova-U1-8B-MoT",
-                    tooltip="HuggingFace model id or local checkpoint directory.",
-                ),
-                io.String.Input(
-                    "sensenova_u1_src",
-                    default=default_source_path(),
-                    tooltip="Optional SenseNova-U1 source checkout or src directory.",
+                    options=list(MODEL_PATH_OPTIONS),
+                    default="",
+                    tooltip="Pick a remote model ID; local files are resolved under <comfyui>/models/SenseNova/.",
                 ),
                 io.String.Input("device", default="cuda"),
                 io.Combo.Input("dtype", options=list(DTYPE_OPTIONS), default="bfloat16"),
@@ -528,7 +527,6 @@ class SenseNovaU1LocalLoader(io.ComfyNode):
     def fingerprint_inputs(
         cls,
         model_path: str,
-        sensenova_u1_src: str,
         device: str,
         dtype: str,
         attn_backend: str,
@@ -539,7 +537,7 @@ class SenseNovaU1LocalLoader(io.ComfyNode):
     ) -> str:
         key = (
             model_path.strip(),
-            sensenova_u1_src.strip(),
+            default_source_path().strip(),
             device.strip(),
             dtype,
             attn_backend,
@@ -554,7 +552,6 @@ class SenseNovaU1LocalLoader(io.ComfyNode):
     def execute(
         cls,
         model_path: str,
-        sensenova_u1_src: str,
         device: str,
         dtype: str,
         attn_backend: str,
@@ -563,6 +560,10 @@ class SenseNovaU1LocalLoader(io.ComfyNode):
         vram_mode: str,
         gguf_checkpoint: str,
     ) -> io.NodeOutput:
+        import folder_paths
+
+        model_path = os.path.join(folder_paths.models_dir, _MODEL_FOLDER_NAME, model_path)
+        sensenova_u1_src = default_source_path()
         resolved_gguf = _resolve_gguf_choice(gguf_checkpoint.strip())
         cache_key = (
             model_path.strip(),
